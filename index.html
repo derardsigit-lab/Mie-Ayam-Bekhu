@@ -53,6 +53,9 @@ tr.total td{font-weight:800;background:#fef2f2}
 .bayar button{padding:16px;font-size:18px;background:#e2e8f0;color:#1e293b}
 .bayar button.pilih{background:#1d4ed8;color:#fff}
 .peringatan{background:#fef2f2;border:1px solid #fecaca;color:#dc2626;text-align:center;font-weight:bold;border-radius:11px;padding:9px;margin:10px 0;font-size:13px}
+.stokOrang{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 14px}
+.stokOrang label{font-size:13px;font-weight:bold;color:#475569}
+.stokOrang input{margin:4px 0 0}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:54px;background:#dbeafe;border-radius:30px;padding:0}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:54px;height:54px;border-radius:50%;background:#dc2626;border:4px solid #fff}
 </style>
@@ -84,7 +87,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:54px;heigh
 <div class="row"><span>💵 Setoran TUNAI</span><span class="gede" id="totalTunai">Rp0</span></div>
 <div class="row"><span>📱 QRIS</span><b class="biru" id="totalQris">Rp0</b></div>
 </div>
-<h3>Pilih Menu <small style="color:#94a3b8">tap buat masuk keranjang</small></h3>
+<h3>Pilih Menu <small style="color:#94a3b8">stok yang tampil stok bawaan kamu</small></h3>
 <div class="grid" id="daftarProduk"></div>
 <div class="card"><h3 style="margin-top:0">Transaksi Terakhir Saya</h3><div id="riwayat"></div></div>
 </div>
@@ -132,6 +135,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:54px;heigh
 <input type="date" id="pilihTanggalAdmin" onchange="renderAdmin()">
 <div id="detailAdmin"></div>
 </div>
+<h3>Admin - Stok Bawaan Per Karyawan</h3>
+<div class="card"><div id="adminStok"></div>
+<button class="merah" style="width:100%" onclick="simpanStok()">Simpan Stok Budi &amp; Sari</button></div>
 <h3>Admin - Produk, Harga, Komisi</h3>
 <div class="card">
 <input type="hidden" id="editId">
@@ -141,9 +147,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:54px;heigh
 <button style="width:100%" onclick="simpanProduk()">Simpan Produk</button>
 <div id="adminProduk" style="margin-top:10px"></div>
 </div>
-<h3>Admin - Stok Masuk Hari Ini</h3>
-<div class="card"><div id="adminStok"></div>
-<button class="merah" style="width:100%" onclick="simpanStok()">Simpan Stok</button></div>
 <h3>Admin - Gaji dan Bonus</h3>
 <div class="card">
 <label>Gaji pokok harian</label><input id="gajiPokok" type="number">
@@ -181,9 +184,9 @@ appId:"1:93012261405:web:5491a34f150707283724f4"};
 firebase.initializeApp(firebaseConfig);
 var db=firebase.firestore();
 var AKUN=[
-{id:"duber",pass:"1111",nama:"Budi",role:"karyawan"},
-{id:"sari",pass:"2222",nama:"Sari",role:"karyawan"},
-{id:"admin",pass:"admin123",nama:"Admin",role:"admin"}];
+{id:"duber",pass:"1111",nama:"duber",role:"karyawan"},
+{id:"ati",pass:"2222",nama:"ati",role:"karyawan"},
+{id:"admin",pass:"bekhu15",nama:"Admin",role:"admin"}];
 var userLogin=null;var produk=[];
 var setting={pokok:50000,target:60,bonus:20000};
 var semuaTransaksi=[];var keranjang={};var metode=null;
@@ -193,24 +196,48 @@ function rp(n){return "Rp"+Number(n||0).toLocaleString("id-ID");}
 function fmt(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
 function hariIni(){return fmt(new Date());}
 function kemarin(){var d=new Date();d.setDate(d.getDate()-1);return fmt(d);}
-function sisa(p){return p.stokMasuk-p.terjual;}
+function karyawanSaja(){var h=[];for(var i=0;i<AKUN.length;i++)if(AKUN[i].role==="karyawan")h.push(AKUN[i]);return h;}
+function stokOrang(p,id){if(!p.stok)p.stok={};
+if(!p.stok[id])p.stok[id]={masuk:0,terjual:0};return p.stok[id];}
+function sisaSaya(p){if(!userLogin)return 0;
+var s=stokOrang(p,userLogin.id);return s.masuk-s.terjual;}
 function cari(id){for(var i=0;i<produk.length;i++){if(produk[i].id===id)return produk[i];}return null;}
 function label(tgl){return new Date(tgl+"T00:00:00").toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"});}
-function karyawanSaja(){var h=[];for(var i=0;i<AKUN.length;i++)if(AKUN[i].role==="karyawan")h.push(AKUN[i]);return h;}
-function produkAwal(){return[
-{id:1,nama:"Mie Ayam Bekhu",ikon:"🍜",harga:12000,komisi:1000,stokMasuk:60,terjual:0},
-{id:2,nama:"Mie Ayam Komplit",ikon:"🍲",harga:18000,komisi:1500,stokMasuk:30,terjual:0},
-{id:3,nama:"Mie Ayam Bakso",ikon:"🍜",harga:16000,komisi:1000,stokMasuk:30,terjual:0},
-{id:4,nama:"Mie Ayam Pangsit",ikon:"🥟",harga:16000,komisi:1000,stokMasuk:30,terjual:0},
-{id:5,nama:"Bakso Topping",ikon:"🧆",harga:5000,komisi:0,stokMasuk:30,terjual:0},
-{id:6,nama:"Pangsit Topping",ikon:"🥟",harga:5000,komisi:0,stokMasuk:30,terjual:0}];}
+function stokKosong(){var s={};var ks=karyawanSaja();
+for(var i=0;i<ks.length;i++)s[ks[i].id]={masuk:0,terjual:0};return s;}
+function produkAwal(){
+function buat(id,nama,ikon,harga,komisi,masuk){
+var s=stokKosong();var ks=karyawanSaja();
+for(var i=0;i<ks.length;i++)s[ks[i].id].masuk=masuk;
+return{id:id,nama:nama,ikon:ikon,harga:harga,komisi:komisi,stok:s};}
+return[
+buat(1,"Mie Ayam Bekhu","🍜",12000,1000,50),
+buat(2,"Mie Ayam Komplit","🍲",18000,1500,30),
+buat(3,"Mie Ayam Bakso","🍜",16000,1000,30),
+buat(4,"Mie Ayam Pangsit","🥟",16000,1000,30),
+buat(5,"Bakso Topping","🧆",5000,0,30),
+buat(6,"Pangsit Topping","🥟",5000,0,30)];}
+function normalisasi(list){
+var berubah=false;var ks=karyawanSaja();
+for(var i=0;i<list.length;i++){var p=list[i];
+if(!p.stok){p.stok=stokKosong();
+for(var j=0;j<ks.length;j++)p.stok[ks[j].id].masuk=p.stokMasuk||0;
+delete p.stokMasuk;delete p.terjual;berubah=true;}
+for(var j=0;j<ks.length;j++)
+if(!p.stok[ks[j].id]){p.stok[ks[j].id]={masuk:0,terjual:0};berubah=true;}}
+return berubah;}
 db.collection("config").doc("main").onSnapshot(function(doc){
 if(!doc.exists){db.collection("config").doc("main").set({produk:produkAwal(),setting:setting,tanggal:hariIni()});return;}
-var data=doc.data();produk=data.produk||produkAwal();setting=data.setting||setting;configSiap=true;
+var data=doc.data();produk=data.produk||produkAwal();setting=data.setting||setting;
+var berubah=normalisasi(produk);
+configSiap=true;
 el("statusOnline").textContent="✅ Terhubung ke Firebase";
-if(data.tanggal!==hariIni()){
+if(data.tanggal!==hariIni()||berubah){
 var reset=JSON.parse(JSON.stringify(produk));
-for(var i=0;i<reset.length;i++)reset[i].terjual=0;
+if(data.tanggal!==hariIni()){
+var ks=karyawanSaja();
+for(var i=0;i<reset.length;i++)
+for(var j=0;j<ks.length;j++)reset[i].stok[ks[j].id].terjual=0;}
 db.collection("config").doc("main").update({produk:reset,tanggal:hariIni()});return;}
 render();
 },function(err){el("statusOnline").innerHTML="❌ Gagal konek Firebase.<br><small>"+err.message+"</small>";});
@@ -286,10 +313,14 @@ if(t.tanggal!==tgl)continue;ada=true;
 h+="<div class=row><span><b>"+t.namaKaryawan+"</b> • "+t.jam+"<br><small>"+t.detail+"</small></span><b>"+t.metode+"<br>"+rp(t.total)+"</b></div>";}
 if(!ada)h+="<p style=color:#94a3b8>Tidak ada transaksi</p>";
 el("detailAdmin").innerHTML=h;
-var ah="",sh="";
+var ks=karyawanSaja();var ah="",sh="";
 for(var i=0;i<produk.length;i++){var p=produk[i];
 ah+="<div class=row><span>"+p.nama+"<br><small>"+rp(p.harga)+" | komisi "+rp(p.komisi)+"</small></span><span><button onclick=editP("+p.id+")>Edit</button> <button class=merah onclick=hapusP("+p.id+")>Hapus</button></span></div>";
-sh+="<div class=row><span>"+p.nama+"<br><small>Terjual "+p.terjual+" | Sisa "+sisa(p)+"</small></span><input style=width:85px;margin:0 type=number id=stok-"+p.id+" value="+p.stokMasuk+"></div>";}
+sh+="<b>"+p.ikon+" "+p.nama+"</b><div class=stokOrang>";
+for(var j=0;j<ks.length;j++){var s=stokOrang(p,ks[j].id);
+sh+="<div><label>Stok "+ks[j].nama+" (terjual "+s.terjual+", sisa "+(s.masuk-s.terjual)+")</label>"
++"<input type=number id=stok-"+ks[j].id+"-"+p.id+" value="+s.masuk+"></div>";}
+sh+="</div>";}
 el("adminProduk").innerHTML=ah;el("adminStok").innerHTML=sh;
 if(document.activeElement.id!=="gajiPokok")el("gajiPokok").value=setting.pokok;
 if(document.activeElement.id!=="targetBonus")el("targetBonus").value=setting.target;
@@ -342,10 +373,11 @@ el("bPokok").textContent=rp(gb.pokok);el("bKomisi").textContent=rp(gb.komisi);
 el("bBonus").textContent=rp(gb.bonus);el("bTotalGaji").textContent=rp(gb.total);
 var html="";
 for(var i=0;i<produk.length;i++){var p=produk[i];var k=keranjang[p.id]||0;
-html+="<div class='produk"+(sisa(p)<=0?" habis":"")+(k?" dipilih":"")+"' onclick=tambah("+p.id+")>"
+var s=stokOrang(p,userLogin.id);var sisa=s.masuk-s.terjual;
+html+="<div class='produk"+(sisa<=0?" habis":"")+(k?" dipilih":"")+"' onclick=tambah("+p.id+")>"
 +(k?"<div class=badge>"+k+"</div>":"")+"<div class=ikon>"+p.ikon+"</div>"+p.nama
 +"<div class=harga>"+rp(p.harga)+"</div>"
-+"<div class=stok>"+(sisa(p)<=0?"❌ HABIS":"Sisa "+sisa(p)+"/"+p.stokMasuk)+"</div></div>";}
++"<div class=stok>"+(sisa<=0?"❌ HABIS":"Sisa "+sisa+"/"+s.masuk)+"</div></div>";}
 el("daftarProduk").innerHTML=html;
 var hari=listSaya(hariIni());var rh2="";
 for(var i=0;i<Math.min(hari.length,8);i++){var t=hari[i];
@@ -356,10 +388,11 @@ el("barKeranjang").style.display=(tk.item&&tab==="setoran")?"flex":"none";
 el("barInfo").textContent=tk.item+" item • "+rp(tk.total);
 renderK();renderDetailSaya();}
 function tambah(id){var p=cari(id);var s=keranjang[id]||0;
-if(s>=sisa(p)){alert("Stok cuma sisa "+sisa(p));return;}keranjang[id]=s+1;render();}
+if(s>=sisaSaya(p)){alert("Stok bawaan kamu cuma sisa "+sisaSaya(p));return;}
+keranjang[id]=s+1;render();}
 function ubah(id,n){var p=cari(id);var b=(keranjang[id]||0)+n;
 if(b<=0)delete keranjang[id];
-else if(b>sisa(p)){alert("Stok cuma sisa "+sisa(p));return;}
+else if(b>sisaSaya(p)){alert("Stok bawaan kamu cuma sisa "+sisaSaya(p));return;}
 else keranjang[id]=b;render();if(totalK().item===0)tutupSheet();}
 function renderK(){var h="";
 for(var id in keranjang){var p=cari(Number(id));if(!p)continue;var q=keranjang[id];
@@ -390,13 +423,15 @@ var transaksiRef=db.collection("transaksi").doc();
 db.runTransaction(function(tx){
 return tx.get(configRef).then(function(doc){
 var data=doc.data();var produkDb=JSON.parse(JSON.stringify(data.produk));
+normalisasi(produkDb);
 var total=0,kom=0,porsi=0,detail=[],items=[];
 for(var id in keranjangFix){var p=null;
 for(var i=0;i<produkDb.length;i++)if(produkDb[i].id===Number(id))p=produkDb[i];
 if(!p)throw new Error("Produk tidak ditemukan");
 var q=keranjangFix[id];
-if(q>p.stokMasuk-p.terjual)throw new Error("Stok "+p.nama+" tidak cukup");
-p.terjual+=q;total+=p.harga*q;kom+=p.komisi*q;
+var s=stokOrang(p,userFix.id);
+if(q>s.masuk-s.terjual)throw new Error("Stok bawaan kamu untuk "+p.nama+" tidak cukup");
+s.terjual+=q;total+=p.harga*q;kom+=p.komisi*q;
 if(p.komisi>0)porsi+=q;detail.push(p.nama+" x"+q);
 items.push({nama:p.nama,qty:q,total:p.harga*q});}
 tx.update(configRef,{produk:produkDb,tanggal:hariIni()});
@@ -413,7 +448,7 @@ function updateConfig(ubahFn,pesan){
 var ref=db.collection("config").doc("main");
 db.runTransaction(function(tx){
 return tx.get(ref).then(function(doc){
-var data=doc.data();ubahFn(data);tx.update(ref,data);});
+var data=doc.data();normalisasi(data.produk);ubahFn(data);tx.update(ref,data);});
 }).then(function(){if(pesan)alert(pesan);})
 .catch(function(err){alert("Gagal: "+err.message);});}
 function simpanProduk(){
@@ -424,7 +459,7 @@ updateConfig(function(data){
 if(editId){for(var i=0;i<data.produk.length;i++)
 if(data.produk[i].id===Number(editId)){
 data.produk[i].nama=nama;data.produk[i].harga=harga;data.produk[i].komisi=kom;}
-}else{data.produk.push({id:Date.now(),nama:nama,ikon:"🍜",harga:harga,komisi:kom,stokMasuk:0,terjual:0});}
+}else{data.produk.push({id:Date.now(),nama:nama,ikon:"🍜",harga:harga,komisi:kom,stok:stokKosong()});}
 },"Produk tersimpan, semua HP langsung update");
 el("editId").value="";el("namaProduk").value="";el("hargaProduk").value="";el("komisiProduk").value="";}
 function editP(id){var p=cari(id);el("editId").value=p.id;el("namaProduk").value=p.nama;
@@ -433,11 +468,17 @@ function hapusP(id){if(!confirm("Hapus produk?"))return;
 updateConfig(function(data){var b=[];
 for(var i=0;i<data.produk.length;i++)if(data.produk[i].id!==id)b.push(data.produk[i]);
 data.produk=b;});}
-function simpanStok(){var stokBaru={};
-for(var i=0;i<produk.length;i++)stokBaru[produk[i].id]=Number(el("stok-"+produk[i].id).value)||0;
+function simpanStok(){
+var ks=karyawanSaja();var stokBaru={};
+for(var i=0;i<produk.length;i++){stokBaru[produk[i].id]={};
+for(var j=0;j<ks.length;j++)
+stokBaru[produk[i].id][ks[j].id]=Number(el("stok-"+ks[j].id+"-"+produk[i].id).value)||0;}
 updateConfig(function(data){
-for(var i=0;i<data.produk.length;i++)data.produk[i].stokMasuk=stokBaru[data.produk[i].id];
-data.tanggal=hariIni();},"Stok tersimpan, semua HP langsung update");}
+for(var i=0;i<data.produk.length;i++)
+for(var j=0;j<ks.length;j++)
+stokOrang(data.produk[i],ks[j].id).masuk=stokBaru[data.produk[i].id][ks[j].id];
+data.tanggal=hariIni();
+},"Stok Budi dan Sari tersimpan");}
 function simpanSetting(){
 var s={pokok:Number(el("gajiPokok").value),target:Number(el("targetBonus").value),bonus:Number(el("nominalBonus").value)};
 updateConfig(function(data){data.setting=s;},"Setting tersimpan");}
